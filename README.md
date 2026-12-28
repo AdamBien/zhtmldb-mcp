@@ -44,6 +44,27 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
    }
    ```
 
+### Claude Code in a Container
+
+[claude-code-container](https://github.com/AdamBien/claude-code-container) runs Claude Code with its `c3` script. The container ships Java 25 and mounts `~/.c3` from the host as `/root/.claude`. Keep the JAR and the data there, because everything else in `/root` is lost when the container exits.
+
+1. Copy the JAR on the host, and again after each build:
+
+   ```bash
+   mkdir -p ~/.c3/mcp
+   cp zbo/zhtmldb-mcp.jar ~/.c3/mcp/
+   ```
+
+2. Register the server once, from the prompt of a `c3` session. `-s user` makes it available in all projects:
+
+   ```
+   ! claude mcp add -s user zhtmldb -- java -Ddb.dir=/root/.claude/zhtmldb -jar /root/.claude/mcp/zhtmldb-mcp.jar
+   ```
+
+3. Restart `c3`, and check the server with `/mcp`.
+
+The records are in `~/.c3/zhtmldb` on the host. For Amazon Bedrock, repeat the steps with `bc3` and `~/.bc3`.
+
 ## Aliases
 
 The zhtmldb CLI and each of its aliases have their own configuration, and with it their own datastore. Pass the name as the argument to give agents the same datastore, `zhtmldb` for the CLI itself or the name of an alias:
