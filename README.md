@@ -48,22 +48,27 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 
 [claude-code-container](https://github.com/AdamBien/claude-code-container) runs Claude Code with its `c3` script. The container ships Java 25 and mounts `~/.c3` from the host as `/root/.claude`. Keep the JAR and the data there, because everything else in `/root` is lost when the container exits.
 
-1. Copy the JAR on the host, and again after each build:
+Run the script `c3install` in the project directory on the host, and again after each build:
 
-   ```bash
-   mkdir -p ~/.c3/mcp
-   cp zbo/zhtmldb-mcp.jar ~/.c3/mcp/
-   ```
+```bash
+./c3install
+```
 
-2. Register the server once, from the prompt of a `c3` session. `-s user` makes it available in all projects:
+It copies the JAR to `~/.c3/mcp`, asks for the folder of the data, and registers the server for all projects. Press Enter to keep the records in `~/.c3/zhtmldb` on the host. If the server is already registered, the script only replaces the JAR.
 
-   ```
-   ! claude mcp add -s user zhtmldb -- java -Ddb.dir=/root/.claude/zhtmldb -jar /root/.claude/mcp/zhtmldb-mcp.jar
-   ```
+Without `claude` on the host, the script cannot register the server or see an existing registration. It then asks on every run and prints the command to run in a `c3` session, which you need only once.
 
-3. Restart `c3`, and check the server with `/mcp`.
+Any other folder has to be mounted in the container under the same path. An unmounted folder looks like an empty datastore, and its records are lost when the container exits.
 
-The records are in `~/.c3/zhtmldb` on the host. For Amazon Bedrock, repeat the steps with `bc3` and `~/.bc3`.
+Restart `c3`, and check the server with `/mcp`.
+
+To choose another folder later, remove the registration in a `c3` session, then run `c3install` again:
+
+```
+! claude mcp remove -s user zhtmldb
+```
+
+For Amazon Bedrock, run `./c3install ~/.bc3`. It has its own registration, and suggests `~/.bc3/zhtmldb`.
 
 ## Aliases
 
@@ -123,3 +128,11 @@ Settings are read from the following sources, a later one overrides an earlier o
 MCP clients choose the directory the server is started in, often the current project. An `app.properties` with `db.dir` in that directory gives the project its own datastore. Set `-Ddb.dir` in the client configuration to rule that out.
 
 Use an absolute path for `db.dir`: `~` is not expanded, and a relative path depends on the directory the server is started in.
+
+---
+
+- [airails.dev](https://airails.dev): guardrails for AI coding agents
+- [sbce.dev](https://sbce.dev): spec-driven Boundary-Control-Entity development, with the specs in the package docs
+- [zmcp](https://github.com/AdamBien/zmcp): the embedded MCP implementation
+- [zhtmldb](https://github.com/AdamBien/zhtmldb): the CLI for the same datastore
+- [claude-code-container](https://github.com/AdamBien/claude-code-container): Claude Code in an isolated container
