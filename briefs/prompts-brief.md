@@ -11,7 +11,7 @@
 ## Main scenario
 1. `list-prompts` — the person asks which prompts are available.
 2. The system derives four prompts for each existing table, named after the table and the action: `<table>-add`, `<table>-find`, `<table>-summarize` and `<table>-update`.
-3. The system returns each prompt with its name, its description and the note that it accepts an optional text; stored prompts first, by name; then the derived prompts by table name, within a table in the order add, find, summarize, update; without a limit; when no table exists, no prompt is returned.
+3. The system returns each prompt with its name, its description and the note that it accepts an optional text; the description of a stored prompt starts with `stored: `; stored prompts first, by name; then the derived prompts by table name, within a table in the order add, find, summarize, update; without a limit; when no table exists, no prompt is returned.
 4. `pick-prompt` — the person picks a prompt by name, optionally with a text of their own.
 5. The system returns the request the agent carries out. A derived prompt names the table, its declared fields and what to do, and includes the entered text; it contains no records, the agent looks them up. A stored prompt returns its stored text, followed by the entered text in a paragraph of its own.
 
@@ -25,20 +25,20 @@ Without an entered text, the add, find and update prompts tell the agent to take
 
 ## Inputs
 - choice: prompt name, entered text; required: the prompt name; invalid when no prompt has this name; the entered text is free text, and an empty one counts as none
-- stored prompt: a record of the table `prompts`; its key is the prompt name, its field `description` is what the person sees when choosing, its field `text` is what the agent receives; required: `text`; unusable when the record is unreadable or `text` is missing or empty
+- stored prompt: a record of the table `prompts`; its key is the prompt name, its field `description` is what the person sees when choosing, its field `text` is what the agent receives; required: `text`; unusable when the record is unreadable, `text` is missing or empty, or its name is reserved: the name of an existing table followed by `-add`, `-find`, `-summarize` or `-update`
 
 ## Extensions
 - 2a. a table has no declared fields -> derive only find and summarize for it
 - 2b. the declared fields of a table are unreadable -> derive no prompts for it; offer those of all other tables
-- 2c. a stored prompt has the name of a derived one -> offer the stored prompt instead
+- 2c. a stored prompt has a reserved name -> leave it out, even when the derived prompt of that name is not offered
 - 2d. the table `prompts` does not exist -> offer the derived prompts only
 - 2e. the table `prompts` exists -> derive prompts for it as for any other table
-- 3a. a stored prompt has no description -> show the first line of its text
-- 3b. a stored prompt is unusable -> leave it out; when it has the name of a derived prompt, offer the derived one
+- 3a. a stored prompt has no description -> show the first line of its text, also after `stored: `
+- 3b. a stored prompt is unusable -> leave it out
 - 3c. a table was defined or changed since the last listing -> the next listing reflects it
 - 4a. no prompt has this name -> reject; name the existing prompts
 - 4b. the picked prompt belongs to a table whose declared fields are unreadable -> reject with the reason
-- 4c. the picked prompt is stored but unusable, and no derived prompt has its name -> reject with the reason
+- 4c. the picked prompt is stored but unusable -> reject with the reason; when a derived prompt has its name, return the derived one
 - 4d. no text is entered (optional) -> return the prompt without it
 - 4e. the same prompt is picked again -> return the same request, based on the current table; nothing is stored
 - *a. the datastore cannot be read -> report the reason; stay available for further requests
@@ -58,6 +58,8 @@ Without an entered text, the add, find and update prompts tell the agent to take
 
 ## Decisions
 - record: every table gets derived prompts, and the table `prompts` adds stored ones; this supersedes "derived only" in the system brief _(rejected: derived only; stored only — a new datastore would offer none; stored templates applied to every table)_
+- record: a stored prompt never replaces a derived one, because agents can write stored prompts and a person would trust the familiar name _(rejected: the stored prompt replaces the derived one)_
+- record: stored prompts are marked in the description, because an agent may have written them _(rejected: listing them like derived prompts)_
 - record: every table gets the prompts add, find, summarize and update _(rejected: a smaller selection)_
 - record: a prompt accepts one optional text _(rejected: a required text; one input per field; no input)_
 - record: the agent looks up the records _(rejected: prompts that contain the records)_

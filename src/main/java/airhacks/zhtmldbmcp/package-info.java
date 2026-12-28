@@ -5,8 +5,10 @@
 /// - Whatever an agent knows, its owner can read, and any other agent can build on.
 ///
 /// ## Components
-/// - The application entry point may call the subsystem `zmcp` through `configuration`, `router`, `lifecycle` and `tools`; never the reverse.
+/// - The application entry point may call the subsystem `zmcp` through `configuration`, `router`, `lifecycle`, `tools` and `prompts`; never the reverse.
 /// - Agents reach `records` only as tools that the subsystem `zmcp` offers through `tools`.
+/// - People reach `prompts` only as prompts that the subsystem `zmcp` offers through `prompts`.
+/// - `prompts` may call `records`; never the reverse.
 ///
 /// ## System invariants
 /// - S1 — The system shall never give an agent access to anything outside the chosen datastore.
@@ -19,6 +21,7 @@
 /// - Table — a named collection of records of the same kind, defined by agents. Owned by `records`.
 /// - Field — a named value within a record; a table declares the fields agents may store. Owned by `records`.
 /// - Record — one entry in a table, identified by its key and made of fields. Owned by `records`.
+/// - Prompt — a ready-made request to an agent, derived from a table or stored in the table `prompts`. Owned by `prompts`.
 ///
 /// ## Decisions
 /// - D1 — The chosen datastore is the only limit; within it, agents define the tables and fields they need. _(why: the data itself shows its structure; rejected: a schema predefined by the data owner, a second description to keep in line with the data)_
@@ -27,6 +30,7 @@
 /// - D4 — The data owner has to choose a datastore. _(why: records must not land in an accidental place; rejected: falling back to the place where the system is started)_
 /// - D5 — The name the system runs under selects its configuration, and with it the datastore. _(why: the aliases of the datastore work the same way; rejected: several datastores in one running system)_
 /// - D6 — `zmcp` is embedded as a subsystem. _(why: one JAR to install; rejected: a tool plugin for a separately installed `zmcp`)_
+/// - D7 — `prompts` is a capability of its own. _(why: people use it, while agents use `records`; rejected: a by-product of the embedded `zmcp`)_
 ///
 /// ## Stack
 /// - java-cli-app · base package `airhacks.zhtmldbmcp`
