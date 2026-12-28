@@ -4,6 +4,8 @@ MCP server that gives AI agents a persistent, human-readable datastore. Every re
 
 Agents define the tables they need and see the existing ones, so they can reuse them. They cannot remove anything or reach outside the folder you choose. Removing records stays with you and the CLI.
 
+For each table, the server offers ready-made [prompts](#prompts) for common work, and you can add your own.
+
 ## Setup
 
 Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [zunit](https://github.com/AdamBien/zunit) for the tests.
@@ -17,11 +19,11 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 2. Choose the folder for the data. It is created with the first table:
 
    ```bash
-   mkdir -p ~/.zhtmldb
-   echo "db.dir=$HOME/agent-data" >> ~/.zhtmldb/app.properties
+   mkdir -p ~/.zhtmldb-mcp
+   echo "db.dir=$HOME/agent-data" >> ~/.zhtmldb-mcp/app.properties
    ```
 
-   Skip this step if you already set `db.dir` for the zhtmldb CLI: both use the same file.
+   Skip this step to share the datastore of the zhtmldb CLI, and pass its name as the argument instead, see [Aliases](#aliases).
 
 3. Register the server, for example in Claude Code:
 
@@ -44,15 +46,45 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 
 ## Aliases
 
-An alias of the zhtmldb CLI has its own configuration, and with it its own datastore. Pass the name of the alias as the argument to give agents the same datastore:
+The zhtmldb CLI and each of its aliases have their own configuration, and with it their own datastore. Pass the name as the argument to give agents the same datastore, `zhtmldb` for the CLI itself or the name of an alias:
 
 ```bash
 claude mcp add notes -- java -jar "$(pwd)/zbo/zhtmldb-mcp.jar" notes
 ```
 
-This server reads `~/.notes/app.properties`, as the `notes` command does. Without an argument, the name is `zhtmldb`. To offer several datastores, register the server once per alias.
+This server reads `~/.notes/app.properties`, as the `notes` command does. Without an argument, the name is `zhtmldb-mcp`, and agents get a datastore of their own. To offer several datastores, register the server once per alias.
 
 The alias selects the datastore only. While the `notes` command always works with the table `notes`, agents can use and define any table in the datastore.
+
+## Prompts
+
+You pick a prompt in the MCP client, and the agent carries it out. Each table comes with four:
+
+| Prompt | Request to the agent |
+|--------|----------------------|
+| `<table>-add` | Store a new record |
+| `<table>-find` | Search the table and answer |
+| `<table>-summarize` | Summarize the table, or what you enter as the focus |
+| `<table>-update` | Find a record and change it; ask if several or none fit |
+
+Tables without declared fields offer only `find` and `summarize`. Every prompt accepts an optional text, for example what to store or to look for. In Claude Code, prompts are commands:
+
+```
+/mcp__zhtmldb__todos-find milk
+```
+
+### Your Own Prompts
+
+Store your own prompts as records in the table `prompts`. The key is the name of the prompt, `text` is what the agent receives, and `description` is shown when you choose. This example uses the datastore of the CLI:
+
+```bash
+zhtmldb prompts columns description,text
+zhtmldb prompts set weekly description="Weekly review" text="Summarize all open todos."
+```
+
+An optional text is added after the stored one. The names of the prompts that come with a table, such as `todos-add`, are reserved.
+
+Agents can write to this table as well. The description of every stored prompt therefore starts with `stored:`. Check the text of prompts you did not write before you use them.
 
 ## Configuration
 
@@ -63,7 +95,7 @@ The alias selects the datastore only. While the `notes` command always works wit
 
 Settings are read from the following sources, a later one overrides an earlier one:
 
-1. `~/.<alias>/app.properties`
+1. `~/.<name>/app.properties`, by default `~/.zhtmldb-mcp/app.properties`
 2. `app.properties` in the directory the server is started in
 3. System properties, e.g. `java -Ddb.dir=/path/to/data -jar zhtmldb-mcp.jar`
 

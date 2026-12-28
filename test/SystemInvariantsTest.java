@@ -14,7 +14,7 @@ void systemInvariants(Ears ears) {
     ears.shall("S2 — nothing configured", this::refusesToStart);
     ears.shall("S2 — an empty folder name", this::refusesAnEmptyChoice);
     ears.shall("S3 — a name", () -> usesTheDatastoreOf("notes", "notes"));
-    ears.shall("S3 — the default name", () -> usesTheDatastoreOf("zhtmldb"));
+    ears.shall("S3 — the default name", () -> usesTheDatastoreOf("zhtmldb-mcp"));
     ears.shall("R1.1 — offered as tools", this::offersEveryOperation);
     ears.shall("R5.1 — after a restart", this::keepsRecordsAcrossSessions);
     ears.shall("R3.12 — two running applications", this::keepsChangesOfParallelApplications);
@@ -105,7 +105,7 @@ void refusesAnEmptyChoice() throws Exception {
 
 void usesTheDatastoreOf(String name, String... arguments) throws Exception {
     var server = Server.create();
-    for (var configured : List.of("zhtmldb", "notes")) {
+    for (var configured : List.of("zhtmldb-mcp", "zhtmldb", "notes")) {
         var settings = TemporaryFiles.directory(server.home().resolve("." + configured));
         TemporaryFiles.file(settings.resolve("app.properties"), "db.dir=" + server.home().resolve(configured + "-data"));
     }
