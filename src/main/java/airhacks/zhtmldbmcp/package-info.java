@@ -5,7 +5,7 @@
 /// - Whatever an agent knows, its owner can read, and any other agent can build on.
 ///
 /// ## Components
-/// - The application entry point may call the subsystem `zmcp` through `router`, `lifecycle` and `tools`; never the reverse.
+/// - The application entry point may call the subsystem `zmcp` through `configuration`, `router`, `lifecycle` and `tools`; never the reverse.
 /// - Agents reach `records` only as tools that the subsystem `zmcp` offers through `tools`.
 ///
 /// ## System invariants
