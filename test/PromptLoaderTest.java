@@ -10,9 +10,9 @@ void main() {
     var names = loader.all().stream().map(PromptSignature::name).sorted().toList();
     assert names.equals(List.of("duke", "hello")) : "expected duke and hello but got " + names;
 
-    var duke = loader.get("duke").map(PromptInstance::name);
+    var duke = loader.get("duke", Map.of()).map(PromptInstance::name);
     assert duke.equals(Optional.of("duke")) : "expected duke but got " + duke;
 
-    var unknown = loader.get("unknown");
+    var unknown = loader.get("unknown", Map.of());
     assert unknown.isEmpty() : "expected no prompt but got " + unknown;
 }

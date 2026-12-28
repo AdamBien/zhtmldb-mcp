@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -11,9 +12,11 @@ import airhacks.zmcp.log.control.Log;
 import airhacks.zmcp.prompts.entity.PromptInstance;
 import airhacks.zmcp.prompts.entity.PromptSignature;
 
-public record PromptLoader(Path promptsDir) {
+/// Prompts stored as JSON files. Their texts are fixed, so arguments are ignored.
+public record PromptLoader(Path promptsDir) implements PromptSource {
 
 
+    @Override
     public List<PromptSignature> all() {
         return allPrompts().stream()
         .map(PromptInstance::signature)
@@ -62,7 +65,8 @@ public record PromptLoader(Path promptsDir) {
         return path -> path.getFileName().toString().endsWith(".json");
     }
 
-    public Optional<PromptInstance> get(String name) {
+    @Override
+    public Optional<PromptInstance> get(String name, Map<String, String> arguments) {
         Log.info("getting prompt: " + name);
         return allPrompts()
         .stream()

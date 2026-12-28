@@ -125,6 +125,12 @@ record Agent(Path datastore) {
         Files.writeString(page(table, key), Files.readString(page(table, key)).replace("</dl>", ""));
     }
 
+    /// Breaks the page with the declared fields as a manual edit does.
+    void breakTable(String table) throws IOException {
+        var index = page(table, "index");
+        Files.writeString(index, Files.readString(index).replace("</html>", ""));
+    }
+
     /// Adds a field to a record without declaring it, as the data owner can.
     void storeUndeclared(String table, String key, String field, String value) throws IOException {
         var page = page(table, key);

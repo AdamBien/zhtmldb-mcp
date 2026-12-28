@@ -1,13 +1,16 @@
 package airhacks.zmcp.prompts.boundary;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.json.JSONObject;
 
 import airhacks.zmcp.jsonrpc.control.MessageSender;
 import airhacks.zmcp.log.control.Log;
 import airhacks.zmcp.prompts.control.PromptLoader;
+import airhacks.zmcp.prompts.control.PromptSource;
 import airhacks.zmcp.prompts.entity.PromptResponses;
 import airhacks.zmcp.prompts.entity.PromptsMethods;
 import airhacks.zmcp.router.control.RequestHandler;
@@ -17,11 +20,16 @@ import airhacks.zmcp.router.entity.MCPRequest;
 public class PromptsSTDIOProtocol implements RequestHandler {
 
     MessageSender messageSender;
-    PromptLoader promptLoader;
+    PromptSource promptSource;
 
     public PromptsSTDIOProtocol(Path promptsDir) {
+        this(new PromptLoader(promptsDir));
+    }
+
+    /// For applications that embed zmcp and supply their own prompts.
+    public PromptsSTDIOProtocol(PromptSource promptSource) {
         this.messageSender = new MessageSender();
-        this.promptLoader = new PromptLoader(promptsDir);
+        this.promptSource = promptSource;
     }
 
     @Override
@@ -63,7 +71,7 @@ public class PromptsSTDIOProtocol implements RequestHandler {
     }
 
     void handleListPrompts(Object id) {
-        var prompts = promptLoader.all();
+        var prompts = promptSource.all();
         var response = PromptResponses.listPrompts(id, prompts);
         messageSender.send(response);
     }
@@ -75,7 +83,7 @@ public class PromptsSTDIOProtocol implements RequestHandler {
     void handleGetPrompt(Object id, JSONObject json) {
         var params = json.getJSONObject("params");
         var promptName = params.getString("name");
-        var prompt = this.promptLoader.get(promptName);
+        var prompt = this.promptSource.get(promptName, arguments(params));
         if (prompt.isEmpty()) {
             Log.error("Prompt not found: " + promptName);
             messageSender.sendInvalidParams(id, "Prompt not found: " + promptName);
@@ -84,5 +92,13 @@ public class PromptsSTDIOProtocol implements RequestHandler {
 
         var response = PromptResponses.getPrompt(id, prompt.get());
         messageSender.send(response);
+    }
+
+    static Map<String, String> arguments(JSONObject params) {
+        if (params.isNull("arguments")) {
+            return Map.of();
+        }
+        var arguments = params.getJSONObject("arguments");
+        return arguments.keySet().stream().collect(Collectors.toMap(name -> name, arguments::getString));
     }
 }

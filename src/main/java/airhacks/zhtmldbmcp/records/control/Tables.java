@@ -16,6 +16,37 @@ public interface Tables {
 
     record Defined(Table table, Outcome outcome) {}
 
+    /// A table as found in the datastore, whether its declared fields are readable or not.
+    sealed interface Found {
+        String name();
+    }
+
+    record Readable(Table table) implements Found {
+
+        @Override
+        public String name() {
+            return this.table.name();
+        }
+    }
+
+    record Unreadable(String name, IOException cause) implements Found {}
+
+    /// All tables by name. Unlike [#list()], one broken table does not hide the others.
+    static List<Found> all() throws IOException {
+        return Datastore.tableNames().stream()
+                .map(Tables::found)
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    static Optional<Found> found(String name) {
+        try {
+            return Datastore.table(name).map(Readable::new);
+        } catch (IOException unreadable) {
+            return Optional.of(new Unreadable(name, unreadable));
+        }
+    }
+
     static List<Listed> list() throws IOException {
         var listed = Stream.<Listed>builder();
         for (var table : Datastore.tables()) {
