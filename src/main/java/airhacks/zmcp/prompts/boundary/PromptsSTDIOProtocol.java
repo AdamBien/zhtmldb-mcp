@@ -7,7 +7,7 @@ import java.util.stream.Collectors;
 
 import org.json.JSONObject;
 
-import airhacks.zmcp.jsonrpc.control.MessageSender;
+import airhacks.zmcp.jsonrpc.entity.ErrorResponses;
 import airhacks.zmcp.log.control.Log;
 import airhacks.zmcp.prompts.control.PromptLoader;
 import airhacks.zmcp.prompts.control.PromptSource;
@@ -19,7 +19,6 @@ import airhacks.zmcp.router.entity.MCPRequest;
 
 public class PromptsSTDIOProtocol implements RequestHandler {
 
-    MessageSender messageSender;
     PromptSource promptSource;
 
     public PromptsSTDIOProtocol(Path promptsDir) {
@@ -28,7 +27,6 @@ public class PromptsSTDIOProtocol implements RequestHandler {
 
     /// For applications that embed zmcp and supply their own prompts.
     public PromptsSTDIOProtocol(PromptSource promptSource) {
-        this.messageSender = new MessageSender();
         this.promptSource = promptSource;
     }
 
@@ -41,7 +39,7 @@ public class PromptsSTDIOProtocol implements RequestHandler {
      * https://modelcontextprotocol.io/specification/2025-03-26/server/prompts#protocol-messages
      */
     @Override
-    public boolean handleRequest(MCPRequest request) {
+    public Optional<JSONObject> handleRequest(MCPRequest request) {
         Log.info("Processing request: " + request);
         var method = request.method();
         var id = request.id();
@@ -52,46 +50,41 @@ public class PromptsSTDIOProtocol implements RequestHandler {
             var optionalProtocol = PromptsMethods.fromString(method);
             if (optionalProtocol.isEmpty()) {
                 Log.info("PromptsSTDIOProtocol is not responsible for: " + method);
-                return false;
+                return Optional.empty();
             }
             var protocol = optionalProtocol.get();
-            switch (protocol) {
+            return Optional.of(switch (protocol) {
                 case PROMPTS_LIST -> handleListPrompts(id);
                 case PROMPTS_GET -> handleGetPrompt(id, json);
-            }
+            });
         } catch (IllegalArgumentException e) {
             Log.error("Invalid params: " + e);
-            messageSender.sendInvalidParams(id, "Invalid params: " + e.getMessage());
+            return Optional.of(ErrorResponses.invalidParams(id, "Invalid params: " + e.getMessage()));
         } catch (Exception e) {
             Log.error("Error handling request: " + e);
-            messageSender.sendInternalError(id, e.getMessage());
+            return Optional.of(ErrorResponses.internalError(id, e.getMessage()));
         }
-
-        return true;
     }
 
-    void handleListPrompts(Object id) {
+    JSONObject handleListPrompts(Object id) {
         var prompts = promptSource.all();
-        var response = PromptResponses.listPrompts(id, prompts);
-        messageSender.send(response);
+        return PromptResponses.listPrompts(id, prompts);
     }
 
     /*
      * https://modelcontextprotocol.io/specification/2025-03-26/server/prompts#
      * getting-a-prompt
      */
-    void handleGetPrompt(Object id, JSONObject json) {
+    JSONObject handleGetPrompt(Object id, JSONObject json) {
         var params = json.getJSONObject("params");
         var promptName = params.getString("name");
         var prompt = this.promptSource.get(promptName, arguments(params));
         if (prompt.isEmpty()) {
             Log.error("Prompt not found: " + promptName);
-            messageSender.sendInvalidParams(id, "Prompt not found: " + promptName);
-            return;
+            return ErrorResponses.invalidParams(id, "Prompt not found: " + promptName);
         }
 
-        var response = PromptResponses.getPrompt(id, prompt.get());
-        messageSender.send(response);
+        return PromptResponses.getPrompt(id, prompt.get());
     }
 
     static Map<String, String> arguments(JSONObject params) {

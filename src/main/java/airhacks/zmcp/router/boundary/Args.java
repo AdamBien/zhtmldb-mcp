@@ -5,11 +5,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-public record Args(Optional<Path> resourceDir, Path promptsDir) {
+public record Args(Optional<Path> resourceDir, Path promptsDir, boolean http) {
 
-    static Args from(List<Path> directories) {
+    static Args from(List<Path> directories, boolean http) {
         return new Args(
                 directories.stream().findFirst(),
-                directories.stream().skip(1).findFirst().orElseGet(Configuration::promptsDirectory));
+                directories.stream().skip(1).findFirst().orElseGet(Configuration::promptsDirectory),
+                http);
     }
 }

@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import org.json.JSONObject;
 
-import airhacks.zmcp.jsonrpc.control.MessageSender;
+import airhacks.zmcp.jsonrpc.entity.ErrorResponses;
 import airhacks.zmcp.lifecycle.entity.LifecycleMethods;
 import airhacks.zmcp.lifecycle.entity.LifecycleResponses;
 import airhacks.zmcp.log.control.Log;
@@ -18,47 +18,42 @@ public class LifecycleSTDIOProtocol implements RequestHandler {
 
     boolean isInitialized = false;
 
-    MessageSender messageSender;
-
     List<Capability> capabilities;
 
     public LifecycleSTDIOProtocol(List<RequestHandler> announcedHandlers) {
-        this.messageSender = new MessageSender();
         this.capabilities = announcedHandlers.stream()
                 .map(RequestHandler::capability)
                 .flatMap(Optional::stream)
                 .toList();
     }
 
-    public boolean handleRequest(MCPRequest request) {
+    public Optional<JSONObject> handleRequest(MCPRequest request) {
         var method = request.method();
         var id = request.id();
         var json = request.json();
 
         if (!isInitialized && !isAllowedBeforeInitialization(method)) {
             Log.error("Server not initialized, rejecting method: " + method);
-            messageSender.sendError(id, -32002, "Server not initialized");
-            return true;
+            return Optional.of(ErrorResponses.error(id, -32002, "Server not initialized"));
         }
 
         var lifecycleMethodOptional = LifecycleMethods.fromString(method);
         if (lifecycleMethodOptional.isEmpty()) {
             Log.info("LifecycleSTDIOProtocol is not responsible for method: " + method);
-            return false;
+            return Optional.empty();
         }
         var lifecycleMethod = lifecycleMethodOptional.get();
-        switch (lifecycleMethod) {
+        return Optional.of(switch (lifecycleMethod) {
             case INITIALIZE -> handleInitialize(id, json);
-            case PING -> messageSender.send(LifecycleResponses.ping(id));
-        }
-        return true;
+            case PING -> LifecycleResponses.ping(id);
+        });
     }
 
     static boolean isAllowedBeforeInitialization(String method) {
         return LifecycleMethods.INITIALIZE.isMethod(method) || LifecycleMethods.PING.isMethod(method);
     }
 
-    void handleInitialize(Object id, JSONObject json) {
+    JSONObject handleInitialize(Object id, JSONObject json) {
         Log.info("Handling initialize request: " + json);
         try {
             var params = json.getJSONObject("params");
@@ -75,12 +70,11 @@ public class LifecycleSTDIOProtocol implements RequestHandler {
             }
 
             var initializeResponse = LifecycleResponses.initialize(id, protocolVersion, Version.current(), this.capabilities);
-            messageSender.send(initializeResponse);
             this.isInitialized = true;
-
+            return initializeResponse;
         } catch (IllegalArgumentException e) {
             Log.error("Error parsing initialize request: " + e.getMessage());
-            messageSender.sendInvalidParams(id, "Invalid params: " + e.getMessage());
+            return ErrorResponses.invalidParams(id, "Invalid params: " + e.getMessage());
         }
     }
 }

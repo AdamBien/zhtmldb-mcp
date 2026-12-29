@@ -16,4 +16,9 @@ public interface Configuration {
     static Path promptsDirectory() {
         return Path.of(ZCfg.string("prompts.dir", "./prompts"));
     }
+
+    /// port of the HTTP transport
+    static int httpPort() {
+        return Integer.parseInt(ZCfg.string("http.port", "7070"));
+    }
 }

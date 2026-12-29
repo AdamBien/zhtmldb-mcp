@@ -10,14 +10,16 @@ public interface CommandLine {
 
     static Args parse(String... arguments) {
         var directories = new ArrayList<Path>();
+        var http = false;
         for (var argument : arguments) {
             switch (Arg.from(argument)) {
+                case HTTP -> http = true;
                 case HELP -> printUsage();
                 case VERSION -> printVersion();
                 case null -> directories.add(directory(argument));
             }
         }
-        return Args.from(directories);
+        return Args.from(directories, http);
     }
 
     static Path directory(String argument) {

@@ -79,7 +79,7 @@ public enum Log {
         RESPONSE.out(message);
     }
 
-    /// Answers the user on stdout, so it must not be used once the protocol has started.
+    /// Answers the user on stdout, so it must not be used once the stdio protocol has started.
     public static void user(String message) {
         IO.println(USER.formatted(message));
     }

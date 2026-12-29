@@ -4,6 +4,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 enum Arg {
+    HTTP("-http", "Answer over HTTP on the port http.port instead of stdin and stdout"),
     HELP("-help", "Show this help"),
     VERSION("-version", "Show version");
 
