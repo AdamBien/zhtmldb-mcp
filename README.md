@@ -70,6 +70,37 @@ To choose another folder later, remove the registration in a `c3` session, then 
 
 For Amazon Bedrock, run `./c3install ~/.bc3`. It has its own registration, and suggests `~/.bc3/zhtmldb`.
 
+### Server on the Host
+
+With the setup above, the folder of the data is mounted in the container, so agents can also change and delete its files directly. To limit them to the tools of the server, run it on the host and let the container connect over HTTP:
+
+1. Copy the JAR on the host, and set `db.dir` in `~/.zhtmldb-mcp/app.properties` as described in [Setup](#setup):
+
+   ```bash
+   cp zbo/zhtmldb-mcp.jar ~/.zhtmldb-mcp/
+   ```
+
+2. Start the server on the host, and keep it running:
+
+   ```bash
+   cd ~/.zhtmldb-mcp && java -jar zhtmldb-mcp.jar -http
+   ```
+
+3. Register its address in a `c3` session. `192.168.64.1` is the host as seen from the container:
+
+   ```
+   ! claude mcp remove -s user zhtmldb
+   ! claude mcp add -s user --transport http zhtmldb http://192.168.64.1:7070/mcp
+   ```
+
+   The first command removes the registration made by `c3install`, and fails if there is none.
+
+4. Restart `c3`, and check the server with `/mcp`.
+
+This only confines agents if the container mounts neither the folder of the data nor `~/.zhtmldb-mcp`. `~/.c3` is always mounted, so keep the data out of it. Do not start the JAR from a mounted folder such as `zbo` either: an agent could replace it, and the host would run it. Agents can still overwrite the fields of existing records.
+
+There is no authentication, and the server listens on all network interfaces: everyone on your network can read and write the records while it runs.
+
 ## Aliases
 
 The zhtmldb CLI and each of its aliases have their own configuration, and with it their own datastore. Pass the name as the argument to give agents the same datastore, `zhtmldb` for the CLI itself or the name of an alias:
@@ -79,6 +110,12 @@ claude mcp add notes -- java -jar "$(pwd)/zbo/zhtmldb-mcp.jar" notes
 ```
 
 This server reads `~/.notes/app.properties`, as the `notes` command does. Without an argument, the name is `zhtmldb-mcp`, and agents get a datastore of their own. To offer several datastores, register the server once per alias.
+
+With `-http`, start one server per alias, each with its own `http.port`:
+
+```bash
+java -jar zhtmldb-mcp.jar -http notes
+```
 
 The alias selects the datastore only. While the `notes` command always works with the table `notes`, agents can use and define any table in the datastore.
 
@@ -117,6 +154,7 @@ Agents can write to this table as well. The description of every stored prompt t
 | Setting | Meaning | Default |
 |---------|---------|---------|
 | `db.dir` | Folder of the datastore | none, the server refuses to start |
+| `http.port` | Port of the server, used with `-http` only | `7070` |
 | `log.file` | File receiving the complete log, including the stored content | not set, errors go to stderr |
 
 Settings are read from the following sources, a later one overrides an earlier one:

@@ -12,18 +12,27 @@ import airhacks.zmcp.prompts.entity.PromptArgument;
 import airhacks.zmcp.prompts.entity.PromptInstance;
 import airhacks.zmcp.prompts.entity.PromptSignature;
 import airhacks.zmcp.router.boundary.FrontDoor;
+import airhacks.zmcp.router.boundary.HttpFrontDoor;
+import airhacks.zmcp.router.control.RequestHandler;
 import airhacks.zmcp.tools.boundary.ToolsSTDIOProtocol;
 import java.io.IOException;
+import java.net.BindException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface App {
 
     String DEFAULT_NAME = "zhtmldb-mcp";
+    String HTTP = "-http";
 
     static void main(String... args) throws IOException {
-        var name = args.length == 0 ? DEFAULT_NAME : args[0];
+        var http = List.of(args).contains(HTTP);
+        var name = Stream.of(args)
+                .filter(argument -> !HTTP.equals(argument))
+                .findFirst()
+                .orElse(DEFAULT_NAME);
         try {
             ZCfg.load(name);
             Configuration.datastore();
@@ -35,7 +44,23 @@ public interface App {
         var tools = new ToolsSTDIOProtocol();
         var prompts = new PromptsSTDIOProtocol(new DatastorePrompts());
         var lifecycle = new LifecycleSTDIOProtocol(List.of(tools, prompts));
-        new FrontDoor(List.of(tools, prompts, lifecycle)).start();
+        var requestHandlers = List.of(tools, prompts, lifecycle);
+        if (http) {
+            startHttp(name, requestHandlers);
+        } else {
+            new FrontDoor(requestHandlers).start();
+        }
+    }
+
+    static void startHttp(String name, List<RequestHandler> requestHandlers) throws IOException {
+        var port = airhacks.zmcp.configuration.control.Configuration.httpPort();
+        try {
+            new HttpFrontDoor(requestHandlers, port).start();
+            IO.println("%s listens on http://localhost:%d/mcp, the records are in %s".formatted(name, port, Configuration.datastore()));
+        } catch (BindException e) {
+            System.err.println("cannot listen on port %d, set http.port to use another one: %s".formatted(port, e.getMessage()));
+            System.exit(1);
+        }
     }
 
     /// Hands the prompts of the datastore to zmcp, so neither has to know the other.

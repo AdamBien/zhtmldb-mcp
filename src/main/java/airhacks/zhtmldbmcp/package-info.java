@@ -31,6 +31,7 @@
 /// - D5 — The name the system runs under selects its configuration, and with it the datastore. _(why: the aliases of the datastore work the same way; rejected: several datastores in one running system)_
 /// - D6 — `zmcp` is embedded as a subsystem. _(why: one JAR to install; rejected: a tool plugin for a separately installed `zmcp`)_
 /// - D7 — `prompts` is a capability of its own. _(why: people use it, while agents use `records`; rejected: a by-product of the embedded `zmcp`)_
+/// - D8 — The data owner can start the system where the datastore is, and agents reach it over HTTP. _(why: agents in a container do not need the folder and cannot change its files directly; rejected: a proxy in the container, MCP clients speak HTTP themselves)_
 ///
 /// ## Stack
 /// - java-cli-app · base package `airhacks.zhtmldbmcp`
