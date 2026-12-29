@@ -28,7 +28,7 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 3. Register the server, for example in Claude Code:
 
    ```bash
-   claude mcp add zhtmldb -- java -jar "$(pwd)/zbo/zhtmldb-mcp.jar"
+   claude mcp add zhtmldb-mcp -- java -jar "$(pwd)/zbo/zhtmldb-mcp.jar"
    ```
 
    Other MCP clients take the same command as JSON, with the absolute path of the JAR:
@@ -36,7 +36,7 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
    ```json
    {
      "mcpServers": {
-       "zhtmldb": {
+       "zhtmldb-mcp": {
          "command": "java",
          "args": ["-jar", "/path/to/zhtmldb-mcp.jar"]
        }
@@ -48,23 +48,31 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 
 [claude-code-container](https://github.com/AdamBien/claude-code-container) runs Claude Code with its `c3` script. The server runs on the host, and the container connects to it over HTTP. The folder of the data does not have to be mounted, so agents are limited to the tools of the server and cannot change or delete the files directly.
 
-1. Run the script `c3install` in the project directory on the host, and again after each build:
+1. Build the JAR and choose the folder for the data, see steps 1 and 2 of the [setup](#setup). Then copy the JAR and the start script on the host, and again after each build. Stop a running server first:
+
+   ```bash
+   cp zbo/zhtmldb-mcp.jar zhtmldbserver ~/.zhtmldb-mcp/
+   ```
+
+2. Register the server for all projects, once:
 
    ```bash
    ./c3install
    ```
 
-   It copies the JAR and the start script to `~/.zhtmldb-mcp`, asks for the folder of the data, unless `db.dir` is already set, and registers the server for all projects. Any other registration with the name `zhtmldb` is shown and replaced.
+   It replaces any other registration with the name `zhtmldb-mcp`.
 
-2. Start the server on the host, and keep it running:
+3. Start the server on the host, and keep it running:
 
    ```bash
    ~/.zhtmldb-mcp/zhtmldbserver
    ```
 
+   The classpath of the script is `~/.zhtmldb-mcp/zhtmldb-mcp.jar`, never the JAR in `zbo`, regardless of the directory it is started in. Without this JAR, it fails with `package airhacks does not exist`.
+
    To start it by name, link it once: `sudo ln -s ~/.zhtmldb-mcp/zhtmldbserver /usr/local/bin/`
 
-3. Restart `c3`, and check the server with `/mcp`.
+4. Restart `c3`, and check the server with `/mcp`.
 
 Without `claude` on the host, the script cannot register the server. It then prints the commands to run in a `c3` session, which you need only once.
 
@@ -74,8 +82,8 @@ For Amazon Bedrock, run `./c3install ~/.bc3`. It has its own registration, and u
 
 **What the confinement depends on:**
 
-- The container must mount neither the folder of the data nor `~/.zhtmldb-mcp`. `~/.c3` is always mounted, so `c3install` rejects a folder inside.
-- Do not run the JAR or the start script from a mounted folder such as this project: an agent could replace them, and the host would run them. `c3install` copies what it finds here, so rebuild and review the changes first if agents work on this project.
+- The container must mount neither the folder of the data nor `~/.zhtmldb-mcp`. `~/.c3` is always mounted, so choose a folder outside.
+- Do not run the JAR or the start script from a mounted folder such as this project: an agent could replace them, and the host would run them. If agents work on this project, review the changes and rebuild before you copy the files to `~/.zhtmldb-mcp`.
 - Agents can still overwrite the fields of existing records.
 - There is no authentication, and the server listens on all network interfaces: everyone on your network can read and write the records while it runs.
 
@@ -95,7 +103,7 @@ On the host, start one server per alias, each with its own `http.port` in `~/.<a
 zhtmldbserver notes
 ```
 
-The script runs `java -jar ~/.zhtmldb-mcp/zhtmldb-mcp.jar -http notes` in `~/.notes`. The directory matters, because an `app.properties` in it overrides the settings of the alias, see [Configuration](#configuration).
+The script does not start in a folder with an `app.properties` of its own, such as a project or the folder of another alias: it would override the settings of the alias, see [Configuration](#configuration).
 
 The alias selects the datastore only. While the `notes` command always works with the table `notes`, agents can use and define any table in the datastore.
 
@@ -113,7 +121,7 @@ You pick a prompt in the MCP client, and the agent carries it out. Each table co
 Tables without declared fields offer only `find` and `summarize`. Every prompt accepts an optional text, for example what to store or to look for. In Claude Code, prompts are commands:
 
 ```
-/mcp__zhtmldb__todos-find milk
+/mcp__zhtmldb-mcp__todos-find milk
 ```
 
 ### Your Own Prompts
