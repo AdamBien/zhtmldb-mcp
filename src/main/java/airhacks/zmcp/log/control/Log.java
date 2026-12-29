@@ -15,7 +15,8 @@ public enum Log {
     INFO(Color.GREEN),
     DEBUG(Color.VIOLET),
     REQUEST(Color.BLUE),
-    RESPONSE(Color.MAGENTA);
+    RESPONSE(Color.MAGENTA),
+    HTTP(Color.BLUE);
 
     enum Color {
         RED("\u001B[38;2;220;50;47m"),          // Solarized Red #dc322f
@@ -77,6 +78,11 @@ public enum Log {
 
     public static void response(String message) {
         RESPONSE.out(message);
+    }
+
+    /// Shows a request on stdout, which is free only with the HTTP transport.
+    public static void http(String message) {
+        IO.println(HTTP.formatted(message));
     }
 
     /// Answers the user on stdout, so it must not be used once the stdio protocol has started.

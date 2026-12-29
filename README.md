@@ -70,6 +70,12 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 
    The classpath of the script is `~/.zhtmldb-mcp/zhtmldb-mcp.jar`, never the JAR in `zbo`, regardless of the directory it is started in. Without this JAR, it fails with `package airhacks does not exist`.
 
+   It shows each request with the time, the address of the client and the duration, but not the stored content:
+
+   ```
+   14:03:12 192.168.64.3 tools/call find-records 4 ms
+   ```
+
    To start it by name, link it once: `sudo ln -s ~/.zhtmldb-mcp/zhtmldbserver /usr/local/bin/`
 
 4. Restart `c3`, and check the server with `/mcp`.

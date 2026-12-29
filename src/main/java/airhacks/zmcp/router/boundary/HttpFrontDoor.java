@@ -3,6 +3,9 @@ package airhacks.zmcp.router.boundary;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import org.json.JSONObject;
@@ -13,6 +16,7 @@ import com.sun.net.httpserver.HttpServer;
 import airhacks.zmcp.log.control.Log;
 import airhacks.zmcp.router.control.Dispatcher;
 import airhacks.zmcp.router.control.RequestHandler;
+import airhacks.zmcp.router.control.RequestSummary;
 
 /// Answers one request at a time, so the request handlers do not have to be thread-safe.
 ///
@@ -26,6 +30,7 @@ public class HttpFrontDoor {
     static final int FORBIDDEN = 403;
     static final int METHOD_NOT_ALLOWED = 405;
     static final int NO_BODY = -1;
+    static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     Dispatcher dispatcher;
     int port;
@@ -57,7 +62,13 @@ public class HttpFrontDoor {
                 return;
             }
             var message = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            var start = System.nanoTime();
             var response = this.dispatcher.dispatch(message);
+            var duration = Duration.ofNanos(System.nanoTime() - start);
+            Log.http("%s %s %s".formatted(
+                    LocalTime.now().format(TIME),
+                    exchange.getRemoteAddress().getAddress().getHostAddress(),
+                    RequestSummary.of(message, response, duration)));
             if (response.isEmpty()) {
                 exchange.sendResponseHeaders(ACCEPTED, NO_BODY);
                 return;

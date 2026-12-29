@@ -33,6 +33,8 @@ void servesTheDatastoreOf(String name, String... arguments) throws Exception {
 
         var defined = result(port, DEFINE_TODOS);
         assert !defined.getBoolean("isError") : "expected the table to be defined but got " + defined;
+        var logged = output.readLine();
+        assert logged.contains("tools/call define-table") && !logged.contains("title") : "expected the request without its content but got " + logged;
         assert Files.exists(datastore.resolve("todos/index.html")) : "expected the table in " + datastore;
 
         var prompts = result(port, LIST_PROMPTS).getJSONArray("prompts").toList().stream()
