@@ -1,0 +1,62 @@
+#!/usr/bin/env -S java --source 25
+
+String name = MethodHandles.lookup().lookupClass().getName();
+String version = "2026-12-29.1";
+
+String DEFAULT_ALIAS = "zhtmldb-mcp";
+Path HOME = Path.of(System.getProperty("user.home"));
+Path JAR = settings(DEFAULT_ALIAS).resolve("zhtmldb-mcp.jar");
+
+String usage = """
+        Usage: %s [alias]
+          Starts zhtmldb-mcp on the host, so agents in containers reach it over HTTP.
+          Runs until it is stopped with Ctrl+C.
+          [alias]   Name of the datastore (default %s), its settings
+                    db.dir and http.port are read from ~/.<alias>/app.properties
+          -help     Show this help
+          -version  Show version
+        """.formatted(name, DEFAULT_ALIAS);
+
+Path settings(String alias) {
+    return HOME.resolve("." + alias);
+}
+
+/// The server also reads app.properties from the directory it is started in. Started in the folder of its own
+/// settings, neither a project an agent can write to nor another alias can redirect it.
+int serve(String alias) throws Exception {
+    var java = Path.of(System.getProperty("java.home"), "bin", "java");
+    var server = new ProcessBuilder(java.toString(), "-jar", JAR.toString(), "-http", alias)
+            .directory(settings(alias).toFile())
+            .inheritIO()
+            .start();
+    Runtime.getRuntime().addShutdownHook(new Thread(server::destroy));
+    return server.waitFor();
+}
+
+void fail(String message) {
+    System.err.println(name + ": " + message);
+    System.exit(1);
+}
+
+void main(String... args) throws Exception {
+    IO.println(name + " " + version);
+    var alias = args.length == 0 ? DEFAULT_ALIAS : args[0];
+    if (alias.equals("-version")) {
+        return;
+    }
+    if (alias.equals("-help")) {
+        IO.println(usage);
+        return;
+    }
+    if (args.length > 1 || alias.startsWith("-")) {
+        fail("unexpected arguments: %s\n%s".formatted(String.join(" ", args), usage));
+    }
+    if (!Files.isRegularFile(JAR)) {
+        fail("%s not found, copy zbo/zhtmldb-mcp.jar there first".formatted(JAR));
+    }
+    var settings = settings(alias).resolve("app.properties");
+    if (!Files.isRegularFile(settings)) {
+        fail("%s not found, create it with db.dir=<folder of the data>".formatted(settings));
+    }
+    System.exit(serve(alias));
+}

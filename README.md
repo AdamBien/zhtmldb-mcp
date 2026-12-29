@@ -46,60 +46,38 @@ Requires Java 25+. Building requires [zb](https://github.com/AdamBien/zb), and [
 
 ### Claude Code in a Container
 
-[claude-code-container](https://github.com/AdamBien/claude-code-container) runs Claude Code with its `c3` script. The container ships Java 25 and mounts `~/.c3` from the host as `/root/.claude`. Keep the JAR and the data there, because everything else in `/root` is lost when the container exits.
+[claude-code-container](https://github.com/AdamBien/claude-code-container) runs Claude Code with its `c3` script. The server runs on the host, and the container connects to it over HTTP. The folder of the data does not have to be mounted, so agents are limited to the tools of the server and cannot change or delete the files directly.
 
-Run the script `c3install` in the project directory on the host, and again after each build:
-
-```bash
-./c3install
-```
-
-It copies the JAR to `~/.c3/mcp`, asks for the folder of the data, and registers the server for all projects. Press Enter to keep the records in `~/.c3/zhtmldb` on the host. If the server is already registered, the script only replaces the JAR.
-
-Without `claude` on the host, the script cannot register the server or see an existing registration. It then asks on every run and prints the command to run in a `c3` session, which you need only once.
-
-Any other folder has to be mounted in the container under the same path. An unmounted folder looks like an empty datastore, and its records are lost when the container exits.
-
-Restart `c3`, and check the server with `/mcp`.
-
-To choose another folder later, remove the registration in a `c3` session, then run `c3install` again:
-
-```
-! claude mcp remove -s user zhtmldb
-```
-
-For Amazon Bedrock, run `./c3install ~/.bc3`. It has its own registration, and suggests `~/.bc3/zhtmldb`.
-
-### Server on the Host
-
-With the setup above, the folder of the data is mounted in the container, so agents can also change and delete its files directly. To limit them to the tools of the server, run it on the host and let the container connect over HTTP:
-
-1. Copy the JAR on the host, and set `db.dir` in `~/.zhtmldb-mcp/app.properties` as described in [Setup](#setup):
+1. Run the script `c3install` in the project directory on the host, and again after each build:
 
    ```bash
-   cp zbo/zhtmldb-mcp.jar ~/.zhtmldb-mcp/
+   ./c3install
    ```
+
+   It copies the JAR and the start script to `~/.zhtmldb-mcp`, asks for the folder of the data, unless `db.dir` is already set, and registers the server for all projects. Any other registration with the name `zhtmldb` is shown and replaced.
 
 2. Start the server on the host, and keep it running:
 
    ```bash
-   cd ~/.zhtmldb-mcp && java -jar zhtmldb-mcp.jar -http
+   ~/.zhtmldb-mcp/zhtmldbserver
    ```
 
-3. Register its address in a `c3` session. `192.168.64.1` is the host as seen from the container:
+   To start it by name, link it once: `sudo ln -s ~/.zhtmldb-mcp/zhtmldbserver /usr/local/bin/`
 
-   ```
-   ! claude mcp remove -s user zhtmldb
-   ! claude mcp add -s user --transport http zhtmldb http://192.168.64.1:7070/mcp
-   ```
+3. Restart `c3`, and check the server with `/mcp`.
 
-   The first command removes the registration made by `c3install`, and fails if there is none.
+Without `claude` on the host, the script cannot register the server. It then prints the commands to run in a `c3` session, which you need only once.
 
-4. Restart `c3`, and check the server with `/mcp`.
+To choose another folder, change `db.dir` in `~/.zhtmldb-mcp/app.properties`, then restart the server. After changing `http.port`, run `c3install` again as well.
 
-This only confines agents if the container mounts neither the folder of the data nor `~/.zhtmldb-mcp`. `~/.c3` is always mounted, so keep the data out of it. Do not start the JAR from a mounted folder such as `zbo` either: an agent could replace it, and the host would run it. Agents can still overwrite the fields of existing records.
+For Amazon Bedrock, run `./c3install ~/.bc3`. It has its own registration, and uses the same server and data.
 
-There is no authentication, and the server listens on all network interfaces: everyone on your network can read and write the records while it runs.
+**What the confinement depends on:**
+
+- The container must mount neither the folder of the data nor `~/.zhtmldb-mcp`. `~/.c3` is always mounted, so `c3install` rejects a folder inside.
+- Do not run the JAR or the start script from a mounted folder such as this project: an agent could replace them, and the host would run them. `c3install` copies what it finds here, so rebuild and review the changes first if agents work on this project.
+- Agents can still overwrite the fields of existing records.
+- There is no authentication, and the server listens on all network interfaces: everyone on your network can read and write the records while it runs.
 
 ## Aliases
 
@@ -111,11 +89,13 @@ claude mcp add notes -- java -jar "$(pwd)/zbo/zhtmldb-mcp.jar" notes
 
 This server reads `~/.notes/app.properties`, as the `notes` command does. Without an argument, the name is `zhtmldb-mcp`, and agents get a datastore of their own. To offer several datastores, register the server once per alias.
 
-With `-http`, start one server per alias, each with its own `http.port`:
+On the host, start one server per alias, each with its own `http.port` in `~/.<alias>/app.properties`:
 
 ```bash
-java -jar zhtmldb-mcp.jar -http notes
+zhtmldbserver notes
 ```
+
+The script runs `java -jar ~/.zhtmldb-mcp/zhtmldb-mcp.jar -http notes` in `~/.notes`. The directory matters, because an `app.properties` in it overrides the settings of the alias, see [Configuration](#configuration).
 
 The alias selects the datastore only. While the `notes` command always works with the table `notes`, agents can use and define any table in the datastore.
 
