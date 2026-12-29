@@ -1,24 +1,33 @@
 #!/usr/bin/env -S java --source 25
 
 String name = MethodHandles.lookup().lookupClass().getName();
-String version = "2026-12-28.3";
+String version = "2026-12-29.1";
 
 String SERVER = "zhtmldb";
 Path JAR = Path.of("zbo", "zhtmldb-mcp.jar");
+Path START_SCRIPT = Path.of("zhtmldbserver");
 
-/// The container mounts the state directory of the host here.
-String MOUNTED_STATE = "/root/.claude";
+/// The host as seen from the container.
+String HOST = "192.168.64.1";
+
+Path HOME = Path.of(System.getProperty("user.home"));
+
+/// Not mounted in the container, so agents can change neither the server nor its settings.
+Path INSTALLATION = HOME.resolve(".zhtmldb-mcp");
+Path SETTINGS = INSTALLATION.resolve("app.properties");
+String DATASTORE = "db.dir";
 
 String usage = """
         Usage: %s [stateDirectory]
-          Installs %s for Claude Code in a container. Run it in the project
-          directory on the host, and again after each build.
-          Asks for the datastore, unless the server is already registered.
-          Without a terminal the records are kept in [stateDirectory]/zhtmldb.
+          Installs zhtmldb-mcp on the host and registers its address for Claude Code
+          in a container. Run it in the project directory on the host, and again
+          after each build.
+          Asks for the datastore, unless %s is already set in
+          %s
           [stateDirectory]  State of the container (default ~/.c3), use ~/.bc3 for bc3
           -help             Show this help
           -version          Show version
-        """.formatted(name, JAR);
+        """.formatted(name, DATASTORE, SETTINGS);
 
 record Result(int exitCode, String output) {
 
@@ -28,24 +37,32 @@ record Result(int exitCode, String output) {
 }
 
 /// Moves the complete copy into place, so a running server keeps the JAR it was started with.
-Path install(Path state) throws IOException {
-    var directory = Files.createDirectories(state.resolve("mcp"));
-    var installed = directory.resolve(JAR.getFileName());
-    var copy = directory.resolve(JAR.getFileName() + ".tmp");
-    Files.copy(JAR, copy, StandardCopyOption.REPLACE_EXISTING);
+Path install(Path file) throws IOException {
+    var installed = INSTALLATION.resolve(file.getFileName());
+    var copy = INSTALLATION.resolve(file.getFileName() + ".tmp");
+    Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
     return Files.move(copy, installed, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+}
+
+Properties settings() throws IOException {
+    var settings = new Properties();
+    if (Files.exists(SETTINGS)) {
+        try (var reader = Files.newBufferedReader(SETTINGS)) {
+            settings.load(reader);
+        }
+    }
+    return settings;
 }
 
 /// The server neither expands ~ nor knows the directory this script is started in.
 Path resolved(String folder) {
-    var home = System.getProperty("user.home");
-    var expanded = folder.equals("~") || folder.startsWith("~/") ? home + folder.substring(1) : folder;
+    var expanded = folder.equals("~") || folder.startsWith("~/") ? HOME + folder.substring(1) : folder;
     return Path.of(expanded).toAbsolutePath().normalize();
 }
 
 /// Without a terminal there is nobody to ask, so builds and pipes get the default.
-Path chooseDatastore(Path state) {
-    var suggested = state.resolve(SERVER);
+Path chooseDatastore() {
+    var suggested = HOME.resolve("agent-data");
     var console = System.console();
     if (console == null || !console.isTerminal()) {
         return suggested;
@@ -54,17 +71,34 @@ Path chooseDatastore(Path state) {
     return answer == null || answer.isBlank() ? suggested : resolved(answer.strip());
 }
 
-/// The container sees the state directory under another path, all other folders under the same.
-String mounted(Path datastore, Path state) {
-    return datastore.startsWith(state)
-            ? Path.of(MOUNTED_STATE).resolve(state.relativize(datastore)).toString()
-            : datastore.toString();
+/// Appended, so the comments and other settings of the data owner stay as they are.
+void save(Path datastore) throws IOException {
+    var existing = Files.exists(SETTINGS) ? Files.readString(SETTINGS) : "";
+    var separator = existing.isEmpty() || existing.endsWith("\n") ? "" : "\n";
+    Files.writeString(SETTINGS, "%s%s=%s\n".formatted(separator, DATASTORE, datastore),
+            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 }
 
-/// Passed as system property, so no app.properties of a project can redirect the records.
-List<String> registration(String datastore) {
-    return List.of("claude", "mcp", "add", "-s", "user", SERVER, "--",
-            "java", "-Ddb.dir=" + datastore, "-jar", MOUNTED_STATE + "/mcp/" + JAR.getFileName());
+/// The container mounts the state directory, so agents could change the files of a datastore in it directly.
+void requireUnmounted(Path datastore, Path state) {
+    if (datastore.startsWith(state)) {
+        fail("""
+                the datastore %s is inside %s, which is mounted in the container
+                Choose a folder outside, and move existing records there""".formatted(datastore, state));
+    }
+}
+
+Path datastore(Path state) throws IOException {
+    var configured = settings().getProperty(DATASTORE, "");
+    if (!configured.isBlank()) {
+        var datastore = Path.of(configured);
+        requireUnmounted(datastore, state);
+        return datastore;
+    }
+    var chosen = chooseDatastore();
+    requireUnmounted(chosen, state);
+    save(chosen);
+    return chosen;
 }
 
 /// Claude Code reads and changes its own settings, the state directory selects the ones of the container.
@@ -82,31 +116,30 @@ Result run(Path state, List<String> command) throws InterruptedException {
     }
 }
 
-boolean registered(Path state) throws InterruptedException {
-    return run(state, List.of("claude", "mcp", "get", SERVER)).successful();
+Result registered(Path state) throws InterruptedException {
+    return run(state, List.of("claude", "mcp", "get", SERVER));
 }
 
-String quoted(String argument) {
-    return argument.matches("[\\w@%+=:,./-]+") ? argument : "'" + argument.replace("'", "'\\''") + "'";
-}
-
-void register(Path state) throws InterruptedException {
-    var datastore = chooseDatastore(state);
-    if (!datastore.startsWith(state)) {
-        IO.println("""
-                %s has to be mounted in the container under the same path,
-                otherwise its records are lost when the container exits""".formatted(datastore));
+/// Replaces any other registration, e.g. the one of a server started inside the container.
+void register(Path state, Result registered, String address) throws InterruptedException {
+    var removal = List.of("claude", "mcp", "remove", "-s", "user", SERVER);
+    var registration = List.of("claude", "mcp", "add", "-s", "user", "--transport", "http", SERVER, address);
+    if (registered.successful() && registered.output().contains(address)) {
+        IO.println("%s is already registered as %s".formatted(SERVER, address));
+        return;
     }
-    var registration = registration(mounted(datastore, state));
+    if (registered.successful()) {
+        run(state, removal);
+    }
     var result = run(state, registration);
     if (!result.successful()) {
-        var command = registration.stream().map(this::quoted).collect(Collectors.joining(" "));
         fail("""
                 not registered: %s
-                Run this in a session of the container instead:
-                  ! %s""".formatted(result.output(), command));
+                Run this in a session of the container instead, the first command fails if there is nothing to remove:
+                  ! %s
+                  ! %s""".formatted(result.output(), String.join(" ", removal), String.join(" ", registration)));
     }
-    IO.println("registered %s for all projects, the records are in %s".formatted(SERVER, datastore));
+    IO.println("registered %s for all projects as %s".formatted(SERVER, address));
 }
 
 void fail(String message) {
@@ -127,21 +160,28 @@ void main(String... args) throws Exception {
     if (args.length > 1 || argument.startsWith("-")) {
         fail("unexpected arguments: %s\n%s".formatted(String.join(" ", args), usage));
     }
-    var state = argument.isEmpty() ? Path.of(System.getProperty("user.home"), ".c3") : resolved(argument);
-    if (!Files.isRegularFile(JAR)) {
-        fail("%s not found, run zb in the project directory first".formatted(JAR.toAbsolutePath()));
+    var state = argument.isEmpty() ? HOME.resolve(".c3") : resolved(argument);
+    if (!Files.isRegularFile(JAR) || !Files.isRegularFile(START_SCRIPT)) {
+        fail("%s or %s not found, run zb in the project directory first".formatted(JAR.toAbsolutePath(), START_SCRIPT));
     }
     if (!Files.isDirectory(state)) {
         fail("state directory does not exist: " + state);
     }
-    IO.println("installed " + install(state));
-    if (registered(state)) {
-        IO.println("""
-                %1$s is already registered, its datastore stays unchanged
-                To choose another one, run this in a session of the container, then %2$s again:
-                  ! claude mcp remove -s user %1$s""".formatted(SERVER, name));
-    } else {
-        register(state);
+    Files.createDirectories(INSTALLATION);
+    var address = "http://%s:%s/mcp".formatted(HOST, settings().getProperty("http.port", "7070"));
+    var registered = registered(state);
+    if (registered.successful() && !registered.output().contains(address)) {
+        // shown before the datastore is chosen, because it may name the folder used so far
+        IO.println("this registration will be replaced:\n%s\n".formatted(registered.output()));
     }
-    IO.println("restart running sessions to use the installed version");
+    var datastore = datastore(state);
+    IO.println("installed " + install(JAR));
+    var startScript = install(START_SCRIPT);
+    IO.println("installed " + startScript);
+    IO.println("""
+            the records are in %s, which must not be mounted in the container
+            Start the server on the host, or restart a running one:
+              %s""".formatted(datastore, startScript));
+    register(state, registered, address);
+    IO.println("restart running sessions of the container afterwards");
 }
