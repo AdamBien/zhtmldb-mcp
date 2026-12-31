@@ -1,0 +1,153 @@
+#!/usr/bin/env -S java --source 25
+
+import module java.net.http;
+
+String name = scriptName();
+String version = "2026-12-31.1";
+
+String RELEASE = "https://github.com/AdamBien/zhtmldb-mcp/releases/latest/download/";
+String REGISTERED_NAME = "zhtmldb-mcp";
+String JAR = "zhtmldb-mcp.jar";
+List<String> SCRIPTS = List.of("zhtmldbserver", "c3install");
+String FOLDER_KEY = "db.dir";
+
+Path HOME = Path.of(System.getProperty("user.home"), ".zhtmldb-mcp");
+Path SETTINGS = HOME.resolve("app.properties");
+
+String usage = """
+        Usage: %s [-noregister] [folder]
+          Installs or updates zhtmldb-mcp in %s
+          and registers it for all projects in Claude Code.
+          [folder]     Folder of the data, required for the first installation.
+                       Stored as %s in %s
+          -noregister  Do not register the server, e.g. if only containers use it
+          -help        Show this help
+          -version     Show version
+        """.formatted(name, HOME, FOLDER_KEY, SETTINGS);
+
+/// Piped from `curl`, the class is named after `/dev/stdin`, not after the script.
+String scriptName() {
+    var derived = MethodHandles.lookup().lookupClass().getName();
+    return derived.equals("stdin") ? "zhinstall" : derived;
+}
+
+String configuredFolder() throws IOException {
+    var settings = new Properties();
+    if (Files.exists(SETTINGS)) {
+        try (var reader = Files.newBufferedReader(SETTINGS)) {
+            settings.load(reader);
+        }
+    }
+    return settings.getProperty(FOLDER_KEY, "");
+}
+
+/// Another folder would hide the existing records from the agents, so changing it is left to the data owner.
+void requireFolder(String configured, String requested) {
+    if (configured.isBlank() && requested.isBlank()) {
+        fail("choose the folder of the data\n" + usage);
+    }
+    if (!configured.isBlank() && !requested.isBlank() && !Path.of(configured).equals(Path.of(requested))) {
+        fail("%s is already %s, change it in %s".formatted(FOLDER_KEY, configured, SETTINGS));
+    }
+}
+
+/// Appends, because the file may contain other settings and comments.
+void storeFolder(String folder) throws IOException {
+    var existing = Files.exists(SETTINGS) ? Files.readString(SETTINGS) : "";
+    var separator = existing.isEmpty() || existing.endsWith("\n") ? "" : "\n";
+    var escaped = folder.replace("\\", "\\\\");
+    Files.writeString(SETTINGS, "%s%s%s=%s\n".formatted(existing, separator, FOLDER_KEY, escaped));
+}
+
+/// Replaces the installed files only after all downloads succeeded, so the scripts always fit the JAR.
+void installFiles() throws IOException, InterruptedException {
+    var files = Stream.concat(Stream.of(JAR), SCRIPTS.stream()).toList();
+    var staging = Files.createTempDirectory(HOME, ".install");
+    try (var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
+        for (var file : files) {
+            download(client, file, staging.resolve(file));
+        }
+        for (var file : files) {
+            Files.move(staging.resolve(file), HOME.resolve(file), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        }
+    } finally {
+        for (var file : files) {
+            Files.deleteIfExists(staging.resolve(file));
+        }
+        Files.delete(staging);
+    }
+}
+
+void download(HttpClient client, String file, Path destination) throws IOException, InterruptedException {
+    var request = HttpRequest.newBuilder(URI.create(RELEASE + file)).build();
+    var response = client.send(request, HttpResponse.BodyHandlers.ofFile(destination));
+    if (response.statusCode() != HttpURLConnection.HTTP_OK) {
+        throw new IOException("HTTP %d for %s".formatted(response.statusCode(), request.uri()));
+    }
+    if (SCRIPTS.contains(file)) {
+        destination.toFile().setExecutable(true, false);
+    }
+}
+
+boolean run(ProcessBuilder.Redirect output, List<String> command) throws InterruptedException {
+    try {
+        return new ProcessBuilder(command).redirectOutput(output).redirectError(output).start().waitFor() == 0;
+    } catch (IOException claudeNotFound) {
+        return false;
+    }
+}
+
+/// Keeps an existing registration, because it may contain options of the user such as `-Ddb.dir`.
+void register() throws InterruptedException {
+    var registration = List.of("claude", "mcp", "add", "-s", "user", REGISTERED_NAME, "--",
+            "java", "-jar", HOME.resolve(JAR).toString());
+    if (run(ProcessBuilder.Redirect.INHERIT, registration)) {
+        return;
+    }
+    if (run(ProcessBuilder.Redirect.DISCARD, List.of("claude", "mcp", "get", REGISTERED_NAME))) {
+        IO.println("%s: kept the existing registration, check that it starts %s".formatted(name, HOME.resolve(JAR)));
+        return;
+    }
+    fail("""
+            installed, but not registered in Claude Code. Register it yourself:
+              %s""".formatted(String.join(" ", registration)));
+}
+
+void fail(String message) {
+    System.err.println(name + ": " + message);
+    System.exit(1);
+}
+
+void main(String... args) throws Exception {
+    IO.println(name + " " + version);
+    var arguments = List.of(args);
+    if (arguments.contains("-version")) {
+        return;
+    }
+    if (arguments.contains("-help")) {
+        IO.println(usage);
+        return;
+    }
+    var folders = arguments.stream().filter(argument -> !argument.equals("-noregister")).toList();
+    if (folders.size() > 1 || folders.stream().anyMatch(folder -> folder.startsWith("-"))) {
+        fail("unexpected arguments: %s\n%s".formatted(String.join(" ", args), usage));
+    }
+    var requested = folders.isEmpty() || folders.getFirst().isBlank()
+            ? ""
+            : Path.of(folders.getFirst()).toAbsolutePath().normalize().toString();
+    var configured = configuredFolder();
+    requireFolder(configured, requested);
+    Files.createDirectories(HOME);
+    try {
+        installFiles();
+    } catch (IOException notInstalled) {
+        fail("installation failed: " + notInstalled);
+    }
+    if (configured.isBlank()) {
+        storeFolder(requested);
+    }
+    IO.println("%s: installed in %s, the records are in %s. Restart running servers".formatted(name, HOME, configuredFolder()));
+    if (!arguments.contains("-noregister")) {
+        register();
+    }
+}
