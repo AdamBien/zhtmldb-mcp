@@ -1,5 +1,6 @@
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
@@ -33,7 +34,7 @@ record Server(Path home, Path workingDirectory) {
                 .redirectOutput(out.toFile())
                 .redirectError(err.toFile())
                 .start();
-        try (var stdin = process.outputWriter()) {
+        try (var stdin = process.outputWriter(StandardCharsets.UTF_8)) {
             stdin.write(input);
         } catch (IOException _) {
             // the application may exit without reading its input
