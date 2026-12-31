@@ -1,7 +1,8 @@
 import module java.net.http;
 import org.json.JSONObject;
 
-Duration TIMEOUT = Duration.ofSeconds(2);
+/// Only stops a hanging test; a busy build server needs several seconds for the first answer.
+Duration TIMEOUT = Duration.ofSeconds(30);
 String DEFINE_TODOS = """
         {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"define-table","arguments":{"table":"todos","fields":["title"]}}}""";
 String LIST_PROMPTS = """

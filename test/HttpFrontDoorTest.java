@@ -17,7 +17,8 @@ record RegisteredTools(RequestHandler tools, ClassLoader registered) implements 
     }
 }
 
-Duration TIMEOUT = Duration.ofSeconds(2);
+/// Only stops a hanging test; a busy build server needs several seconds for the first answer.
+Duration TIMEOUT = Duration.ofSeconds(30);
 String INITIALIZE = """
         {"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"duke","version":"1"}}}""";
 String ECHO = """
