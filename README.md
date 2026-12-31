@@ -13,10 +13,10 @@ For each table, the server offers ready-made [prompts](#prompts) for common work
 Requires Java 25+. Pass the folder for the data, for example `~/agent-data`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AdamBien/zhtmldb-mcp/main/zhinstall | java --source 25 /dev/stdin ~/agent-data
+curl -fsSL https://raw.githubusercontent.com/AdamBien/zhtmldb-mcp/main/zhmcpinstall | java --source 25 /dev/stdin ~/agent-data
 ```
 
-[`zhinstall`](zhinstall) downloads the [latest release](https://github.com/AdamBien/zhtmldb-mcp/releases/latest) to `~/.zhtmldb-mcp`, stores the folder as `db.dir` in `~/.zhtmldb-mcp/app.properties`, and registers the server for all projects in Claude Code. The folder is created with the first table.
+[`zhmcpinstall`](zhmcpinstall) downloads the [latest release](https://github.com/AdamBien/zhtmldb-mcp/releases/latest) to `~/.zhtmldb-mcp`, stores the folder as `db.dir` in `~/.zhtmldb-mcp/app.properties`, and registers the server for all projects in Claude Code. The folder is created with the first table.
 
 To update, run the command again. It keeps your settings and an existing registration.
 
@@ -127,7 +127,7 @@ Use an absolute path for `db.dir`: `~` is not expanded, and a relative path depe
 1. Install the server on the host, without a registration for Claude Code on the host:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/AdamBien/zhtmldb-mcp/main/zhinstall | java --source 25 /dev/stdin -noregister ~/agent-data
+   curl -fsSL https://raw.githubusercontent.com/AdamBien/zhtmldb-mcp/main/zhmcpinstall | java --source 25 /dev/stdin -noregister ~/agent-data
    ```
 
    After an update, restart the server.

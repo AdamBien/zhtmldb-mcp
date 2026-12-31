@@ -3,7 +3,7 @@
 import module java.net.http;
 
 String name = scriptName();
-String version = "2026-12-31.1";
+String version = "2026-12-31.2";
 
 String RELEASE = "https://github.com/AdamBien/zhtmldb-mcp/releases/latest/download/";
 String REGISTERED_NAME = "zhtmldb-mcp";
@@ -28,7 +28,7 @@ String usage = """
 /// Piped from `curl`, the class is named after `/dev/stdin`, not after the script.
 String scriptName() {
     var derived = MethodHandles.lookup().lookupClass().getName();
-    return derived.equals("stdin") ? "zhinstall" : derived;
+    return derived.equals("stdin") ? "zhmcpinstall" : derived;
 }
 
 String configuredFolder() throws IOException {
